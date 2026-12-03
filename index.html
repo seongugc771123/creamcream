@@ -1,0 +1,1514 @@
+<!DOCTYPE html>
+<html lang="ko" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>노벨톡 Studio P2P — 자캐 멀티 상황극 & AI GM</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- PeerJS CDN (Zero-Backend P2P Multiplayer) -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@400;600&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Noto Sans KR', 'sans-serif'],
+            serif: ['Noto Serif KR', 'serif'],
+          },
+          colors: {
+            surface: {
+              950: '#0b0c10',
+              900: '#12141c',
+              850: '#181b26',
+              800: '#1f2332',
+              700: '#2a3044',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #2a3044; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #3d4663; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-surface-950 text-slate-100 font-sans antialiased selection:bg-indigo-500/30 selection:text-indigo-200 overflow-hidden h-[100dvh] flex flex-col">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- ==================== LOBBY VIEW ==================== -->
+  <div id="lobby-view" class="flex-1 overflow-y-auto px-4 py-8 sm:py-12 flex flex-col items-center justify-center relative">
+    <!-- Ambient Background Glow -->
+    <div class="pointer-events-none fixed inset-0 overflow-hidden">
+      <div class="absolute -top-40 left-1/2 -translate-x-1/2 w-[600px] h-[300px] bg-indigo-600/15 blur-[120px] rounded-full"></div>
+      <div class="absolute bottom-0 right-0 w-[400px] h-[300px] bg-purple-600/10 blur-[100px] rounded-full"></div>
+    </div>
+
+    <div class="w-full max-w-4xl relative z-10 space-y-7">
+      <!-- Brand Header -->
+      <div class="text-center space-y-3">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-300 text-xs font-medium">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span>서버 설정 ZERO · 실시간 P2P 자캐 상황극</span>
+        </div>
+        <h1 class="text-3xl sm:text-4xl font-bold tracking-tight text-white">
+          노벨톡 <span class="text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 to-purple-400">Studio P2P</span>
+        </h1>
+        <p class="text-sm sm:text-base text-slate-400 max-w-xl mx-auto">
+          HTML 파일 하나로 친구와 바로 연결되는 자캐 설정놀이 공간.<br class="hidden sm:inline" />
+          1인 다역 캐릭터 전환과 선택형 AI 진행자(GM)를 지원합니다.
+        </p>
+      </div>
+
+      <!-- Owner Nickname Input -->
+      <div class="max-w-md mx-auto bg-surface-900/90 border border-slate-800 rounded-2xl p-4 shadow-xl">
+        <label for="owner-nickname" class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">내 오너 닉네임 (사담 및 방 표시용)</label>
+        <input id="owner-nickname" type="text" maxlength="20" placeholder="예: 새벽별, 김오너..." value="플레이어"
+          class="w-full bg-surface-950 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition" />
+      </div>
+
+      <!-- Create / Join Cards -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <!-- Host: Create Room Card -->
+        <div class="bg-surface-900/90 border border-slate-800 rounded-2xl p-6 shadow-xl flex flex-col justify-between space-y-5">
+          <div class="space-y-4">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400 text-lg">👑</div>
+              <div>
+                <h2 class="text-lg font-bold text-white">방 만들기 (방장)</h2>
+                <p class="text-xs text-slate-400">방 코드를 발급받아 친구를 초대하세요.</p>
+              </div>
+            </div>
+
+            <div class="space-y-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-300 mb-1">방 제목</label>
+                <input id="create-room-title" type="text" maxlength="40" placeholder="예: 밤의 아카데미 기숙사, 마법사와 용병단"
+                  class="w-full bg-surface-950 border border-slate-700/80 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-300 mb-1">세계관 / 배경 설정 (World Lore)</label>
+                <textarea id="create-room-lore" rows="3" placeholder="예: 마법과 증기기관이 공존하는 제국 수도. 오늘 밤 정체불명의 붉은 안개가 도시를 뒤덮기 시작했다..."
+                  class="w-full bg-surface-950 border border-slate-700/80 rounded-xl px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition resize-none"></textarea>
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-300 mb-1">AI 진행자(GM) 문체 지침 (선택)</label>
+                <input id="create-room-ai" type="text"
+                  value="제타·크랙 스타일의 몰입감 있는 한국어 소설체. 감각적인 묘사와 흥미로운 돌발 이벤트를 자연스럽게 이끌어줌."
+                  class="w-full bg-surface-950 border border-slate-700/80 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition" />
+              </div>
+            </div>
+          </div>
+
+          <button id="btn-create-room" class="w-full py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-semibold text-sm shadow-lg shadow-indigo-600/20 transition active:scale-[0.99] disabled:opacity-50 cursor-pointer">
+            방 만들고 코드 발급받기
+          </button>
+        </div>
+
+        <!-- Guest: Join Room Card -->
+        <div class="bg-surface-900/90 border border-slate-800 rounded-2xl p-6 shadow-xl flex flex-col justify-between space-y-5">
+          <div class="space-y-4">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 text-lg">🚪</div>
+              <div>
+                <h2 class="text-lg font-bold text-white">방 코드로 참여하기 (게스트)</h2>
+                <p class="text-xs text-slate-400">방장에게 받은 방 코드를 입력하세요.</p>
+              </div>
+            </div>
+
+            <div class="pt-2 space-y-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-300 mb-1">방 코드 (예: RP-482910 또는 숫자 6자리)</label>
+                <input id="join-room-code" type="text" maxlength="10" placeholder="RP-482910"
+                  class="w-full bg-surface-950 border border-slate-700/80 rounded-xl px-4 py-3.5 text-center text-xl font-bold tracking-[0.15em] uppercase text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500 transition" />
+              </div>
+
+              <div class="bg-surface-950/70 border border-slate-800/80 rounded-xl p-4 space-y-2 text-xs text-slate-400">
+                <p class="font-semibold text-slate-300">💡 P2P 멀티플레이 안내</p>
+                <ul class="space-y-1.5 list-disc list-inside">
+                  <li>방장이 방을 열고 있는 동안 친구들이 실시간으로 접속할 수 있습니다.</li>
+                  <li>내가 만든 <span class="text-indigo-300">자캐 목록</span>은 이 브라우저에 자동 저장됩니다.</li>
+                  <li>채팅에 <code class="text-indigo-300">*행동 묘사*</code>와 <code class="text-white">"대사"</code>를 쓰면 소설처럼 꾸며집니다.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          <button id="btn-join-room" class="w-full py-3 rounded-xl bg-surface-800 hover:bg-surface-700 border border-slate-700 text-white font-semibold text-sm transition active:scale-[0.99] disabled:opacity-50 cursor-pointer">
+            코드로 방 입장하기
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MAIN CHATROOM VIEW ==================== -->
+  <div id="room-view" class="hidden flex-1 flex h-full overflow-hidden relative">
+
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebar-backdrop" class="hidden fixed inset-0 bg-black/60 backdrop-blur-xs z-30 lg:hidden"></div>
+
+    <!-- LEFT SIDEBAR: Room Lore & My Characters -->
+    <aside id="sidebar" class="fixed lg:static inset-y-0 left-0 z-40 w-80 max-w-[85vw] bg-surface-900 border-r border-slate-800/90 flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-out">
+      <!-- Sidebar Header -->
+      <div class="p-4 border-b border-slate-800/90 flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <h2 id="sidebar-room-title" class="text-sm font-bold text-white truncate">방 제목</h2>
+          <div class="flex items-center gap-1.5 mt-1">
+            <span class="text-[11px] text-slate-400">방 코드:</span>
+            <button id="btn-copy-code" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 text-indigo-300 text-xs font-mono font-bold transition cursor-pointer" title="클릭해서 방 코드 복사">
+              <span id="sidebar-room-code">RP-000000</span>
+              <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+            </button>
+          </div>
+        </div>
+        <button id="btn-close-sidebar" class="lg:hidden p-2 rounded-lg text-slate-400 hover:text-white hover:bg-surface-800 cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- Sidebar Scroll Content -->
+      <div class="flex-1 overflow-y-auto p-4 space-y-6">
+        <!-- World Lore Summary -->
+        <div class="bg-surface-950/70 border border-slate-800/80 rounded-xl p-3.5 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-indigo-300 flex items-center gap-1.5">🌍 세계관 설정</span>
+            <button id="btn-open-room-settings" class="text-[11px] text-slate-400 hover:text-white underline cursor-pointer">보기/수정</button>
+          </div>
+          <p id="sidebar-lore-preview" class="text-xs text-slate-300 leading-relaxed line-clamp-3 whitespace-pre-wrap">세계관 설정이 없습니다.</p>
+        </div>
+
+        <!-- My Characters Section (Saved in localStorage) -->
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider">내 자캐 (1인 다역)</h3>
+            <button id="btn-new-char" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition cursor-pointer">
+              <span>+ 새 자캐</span>
+            </button>
+          </div>
+          <div id="my-chars-list" class="space-y-2">
+            <!-- Dynamically populated -->
+          </div>
+        </div>
+
+        <!-- Connected Peers Info -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider">실시간 접속자</h3>
+            <span id="sidebar-peer-count" class="text-[11px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 font-semibold">1명</span>
+          </div>
+          <div id="participants-list" class="space-y-1.5 text-xs text-slate-300">
+            <!-- Dynamically populated -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Sidebar Footer -->
+      <div class="p-3 border-t border-slate-800/90 flex items-center justify-between gap-2">
+        <button id="btn-export-log" class="flex-1 py-2 px-3 rounded-xl bg-surface-800 hover:bg-surface-700 text-slate-200 text-xs font-medium flex items-center justify-center gap-1.5 transition cursor-pointer">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+          <span>로그 저장 (.txt)</span>
+        </button>
+        <button id="btn-leave-room" class="py-2 px-3 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 text-rose-300 text-xs font-medium transition cursor-pointer">
+          나가기
+        </button>
+      </div>
+    </aside>
+
+    <!-- CENTER: Chat Area -->
+    <main class="flex-1 flex flex-col min-w-0 bg-surface-950 h-full">
+      <!-- Top Bar & Connection Status -->
+      <header class="bg-surface-900/80 backdrop-blur-md border-b border-slate-800/90 px-3 sm:px-5 py-2.5 flex items-center justify-between gap-3 shrink-0">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <button id="btn-open-sidebar" class="lg:hidden p-2 rounded-xl bg-surface-800 text-slate-300 hover:text-white cursor-pointer">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+          </button>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <h1 id="header-room-title" class="text-sm sm:text-base font-bold text-white truncate">상황극 방</h1>
+              <!-- Role & Peer Status Pill -->
+              <span id="status-badge" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 shrink-0">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                <span id="status-text">방장 · 1명 접속 중</span>
+              </span>
+            </div>
+            <!-- Scene Banner -->
+            <button id="btn-edit-scene" class="group flex items-center gap-1.5 text-left max-w-full mt-0.5 cursor-pointer" title="현재 장소/분위기 배너">
+              <span id="scene-banner-text" class="text-xs text-indigo-300/90 truncate">📍 고요한 시작의 장소</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="btn-open-api-modal" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-surface-800/90 hover:bg-surface-700 border border-slate-700/80 text-slate-200 text-xs font-medium transition cursor-pointer" title="Gemini API 키 및 방 설정">
+            <span>⚙️</span>
+            <span class="hidden sm:inline">설정 / API 키</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Messages Stream -->
+      <div id="messages-container" class="flex-1 overflow-y-auto px-3 sm:px-6 py-5 space-y-5 scroll-smooth">
+        <!-- Populated dynamically -->
+      </div>
+
+      <!-- Bottom Input Dock -->
+      <div class="bg-surface-900/95 border-t border-slate-800/90 px-3 sm:px-5 pt-2.5 pb-3 sm:pb-4 shrink-0 space-y-2.5">
+        <!-- Tupperbox-Style Active Character / Mode Switcher -->
+        <div id="speaker-bar" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          <!-- Populated dynamically -->
+        </div>
+
+        <!-- Quick Tools & AI GM Bar -->
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            <button data-insert="*행동 묘사*" class="quick-fmt-btn px-2.5 py-1 rounded-lg bg-surface-800 hover:bg-surface-700 text-indigo-300 text-xs font-medium italic transition cursor-pointer">*행동*</button>
+            <button data-insert="&quot;대사&quot;" class="quick-fmt-btn px-2.5 py-1 rounded-lg bg-surface-800 hover:bg-surface-700 text-white text-xs font-medium transition cursor-pointer">"대사"</button>
+            <button data-insert="(사담) " class="quick-fmt-btn px-2.5 py-1 rounded-lg bg-surface-800 hover:bg-surface-700 text-slate-400 text-xs font-medium transition cursor-pointer">(사담)</button>
+            <div class="w-px h-4 bg-slate-800 mx-0.5"></div>
+            <button data-dice="20" class="dice-btn px-2.5 py-1 rounded-lg bg-surface-800 hover:bg-surface-700 text-amber-300 text-xs font-medium transition cursor-pointer">🎲 1d20</button>
+            <button data-dice="100" class="dice-btn px-2.5 py-1 rounded-lg bg-surface-800 hover:bg-surface-700 text-amber-300 text-xs font-medium transition cursor-pointer">🎲 1d100</button>
+          </div>
+
+          <button id="btn-call-ai" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-purple-600/90 to-indigo-600/90 hover:from-purple-500 hover:to-indigo-500 text-white text-xs font-semibold shadow-md shadow-purple-600/20 transition active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer">
+            <span id="ai-btn-icon">✨</span>
+            <span id="ai-btn-text">AI GM 부르기</span>
+          </button>
+        </div>
+
+        <!-- Textarea & Send Button -->
+        <div class="flex items-end gap-2">
+          <div class="flex-1 relative">
+            <textarea id="chat-input" rows="2" placeholder="메시지를 입력하세요... (*행동 묘사*, &quot;대사&quot; / Enter 전송, Shift+Enter 줄바꿈)"
+              class="w-full bg-surface-950 border border-slate-700/80 rounded-2xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition resize-none leading-relaxed"></textarea>
+          </div>
+          <button id="btn-send-msg" class="h-11 px-4 sm:px-5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm flex items-center justify-center gap-1.5 shadow-lg shadow-indigo-600/20 transition active:scale-95 shrink-0 cursor-pointer">
+            <span>전송</span>
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>
+          </button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- ==================== MODALS ==================== -->
+
+  <!-- 1. Character Create / Edit Modal -->
+  <div id="char-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-surface-900 border border-slate-800 rounded-2xl w-full max-w-lg max-h-[90dvh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+        <h3 id="char-modal-title" class="text-base font-bold text-white">새 자캐 만들기</h3>
+        <button id="btn-close-char-modal" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-surface-800 cursor-pointer">✕</button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4">
+        <input type="hidden" id="char-edit-id" />
+
+        <!-- Avatar Preview & Upload -->
+        <div class="flex items-center gap-4">
+          <div id="char-avatar-preview" class="w-16 h-16 rounded-2xl bg-indigo-500/20 border-2 border-indigo-500 flex items-center justify-center text-3xl overflow-hidden shrink-0">
+            🦊
+          </div>
+          <div class="flex-1 space-y-2">
+            <div class="flex items-center gap-2 flex-wrap">
+              <label class="px-3 py-1.5 rounded-lg bg-surface-800 hover:bg-surface-700 border border-slate-700 text-xs font-medium text-slate-200 cursor-pointer transition">
+                📷 이미지 업로드
+                <input id="char-avatar-file" type="file" accept="image/*" class="hidden" />
+              </label>
+              <button id="btn-reset-avatar-emoji" type="button" class="px-2.5 py-1.5 rounded-lg bg-surface-800 hover:bg-surface-700 text-xs text-slate-400 hover:text-white transition cursor-pointer">이모지로 전환</button>
+            </div>
+            <div id="emoji-picker" class="flex items-center gap-1.5 flex-wrap"></div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">캐릭터 이름 *</label>
+            <input id="char-name" type="text" maxlength="24" placeholder="예: 아린, 카일"
+              class="w-full bg-surface-950 border border-slate-700/80 rounded-xl px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">칭호 / 직업</label>
+            <input id="char-title" type="text" maxlength="24" placeholder="예: 견습 마법사, 학생회장"
+              class="w-full bg-surface-950 border border-slate-700/80 rounded-xl px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1.5">대표 테마 컬러</label>
+          <div id="color-picker" class="flex items-center gap-2 flex-wrap"></div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">성격 및 상세 설정</label>
+          <textarea id="char-bio" rows="4" placeholder="캐릭터의 성격, 말투, 외모, 배경 설정을 적어두면 AI GM이 참고합니다."
+            class="w-full bg-surface-950 border border-slate-700/80 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 resize-none leading-relaxed"></textarea>
+        </div>
+      </div>
+
+      <div class="px-5 py-3.5 border-t border-slate-800 flex items-center justify-between gap-2 bg-surface-900">
+        <button id="btn-delete-char" type="button" class="hidden px-3.5 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-xs font-semibold transition cursor-pointer">삭제</button>
+        <div class="flex items-center gap-2 ml-auto">
+          <button id="btn-cancel-char" type="button" class="px-4 py-2 rounded-xl bg-surface-800 hover:bg-surface-700 text-slate-300 text-xs font-semibold transition cursor-pointer">취소</button>
+          <button id="btn-save-char" type="button" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition cursor-pointer">저장하기</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. Character Profile Sheet View Modal -->
+  <div id="sheet-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-surface-900 border border-slate-800 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
+      <div id="sheet-header-bg" class="h-20 bg-gradient-to-r from-indigo-600 to-purple-600 relative">
+        <button id="btn-close-sheet" class="absolute top-3 right-3 w-8 h-8 rounded-full bg-black/40 hover:bg-black/60 text-white flex items-center justify-center text-sm cursor-pointer">✕</button>
+      </div>
+      <div class="px-6 pb-6 -mt-10 relative">
+        <div id="sheet-avatar" class="w-20 h-20 rounded-2xl bg-surface-900 border-4 border-surface-900 shadow-lg flex items-center justify-center text-4xl overflow-hidden">
+          🦊
+        </div>
+        <div class="mt-3">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h3 id="sheet-name" class="text-xl font-bold text-white">캐릭터 이름</h3>
+            <span id="sheet-title" class="px-2 py-0.5 rounded-md bg-surface-800 text-indigo-300 text-xs font-medium">칭호</span>
+          </div>
+          <p class="text-xs text-slate-400 mt-1">오너: <span id="sheet-owner" class="text-slate-300 font-medium">-</span></p>
+        </div>
+        <div class="mt-4 bg-surface-950/80 border border-slate-800 rounded-xl p-4 max-h-60 overflow-y-auto">
+          <h4 class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">캐릭터 설정</h4>
+          <p id="sheet-bio" class="text-sm text-slate-200 whitespace-pre-wrap leading-relaxed">설정이 없습니다.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. Room & Gemini API Key Settings Modal -->
+  <div id="settings-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-surface-900 border border-slate-800 rounded-2xl w-full max-w-lg max-h-[90dvh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+        <h3 class="text-base font-bold text-white">방 설정 & AI GM API 키</h3>
+        <button id="btn-close-settings" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-surface-800 cursor-pointer">✕</button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-5">
+        <!-- Gemini API Key Section (Local Only) -->
+        <div class="bg-purple-950/25 border border-purple-500/30 rounded-xl p-4 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-bold text-purple-300">✨ 무료 Gemini API 키 (내 브라우저에만 저장)</label>
+            <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener" class="text-[11px] text-indigo-400 hover:underline">키 발급받기 ↗</a>
+          </div>
+          <input id="edit-gemini-key" type="password" placeholder="AIzaSy... (비워두어도 P2P 상황극은 정상 작동)"
+            class="w-full bg-surface-950 border border-slate-700/80 rounded-xl px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-purple-500" />
+          <p class="text-[11px] text-slate-400 leading-relaxed">
+            Google AI Studio에서 무료로 발급받은 키를 넣으면 [✨ AI GM 부르기] 버튼이 작동합니다. 키는 외부로 전송되지 않고 내 기기(localStorage)에만 저장됩니다.
+          </p>
+        </div>
+
+        <!-- Room Lore Section (Host Editable, Guest Read-only) -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <h4 class="text-xs font-bold text-slate-400 uppercase tracking-wider">세계관 및 방 설정</h4>
+            <span id="host-only-badge" class="text-[10px] px-2 py-0.5 rounded bg-surface-800 text-slate-400">방장만 수정 가능</span>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">방 제목</label>
+            <input id="edit-room-title" type="text" maxlength="40"
+              class="w-full bg-surface-950 border border-slate-700/80 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-indigo-500 disabled:opacity-60" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">현재 장소 / 분위기 배너</label>
+            <input id="edit-room-scene" type="text" maxlength="80" placeholder="예: 비 내리는 자정의 시계탑 앞"
+              class="w-full bg-surface-950 border border-slate-700/80 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-indigo-500 disabled:opacity-60" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">세계관 / 배경 설정 (World Lore)</label>
+            <textarea id="edit-room-lore" rows="3"
+              class="w-full bg-surface-950 border border-slate-700/80 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-indigo-500 resize-none disabled:opacity-60"></textarea>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">AI 진행자 성격 / 문체 지침</label>
+            <textarea id="edit-room-ai-prompt" rows="2"
+              class="w-full bg-surface-950 border border-slate-700/80 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-indigo-500 resize-none disabled:opacity-60"></textarea>
+          </div>
+        </div>
+      </div>
+      <div class="px-5 py-3.5 border-t border-slate-800 flex justify-end gap-2">
+        <button id="btn-cancel-settings" class="px-4 py-2 rounded-xl bg-surface-800 hover:bg-surface-700 text-slate-300 text-xs font-semibold transition cursor-pointer">닫기</button>
+        <button id="btn-save-settings" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition cursor-pointer">저장하기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== APPLICATION SCRIPT ==================== -->
+  <script>
+    // ==========================================
+    // 1. Constants & LocalStorage Keys
+    // ==========================================
+    const STORAGE_KEYS = {
+      CHARS: 'noveltalk_p2p_chars_v1',
+      NICKNAME: 'noveltalk_p2p_nickname_v1',
+      API_KEY: 'noveltalk_p2p_gemini_key_v1'
+    };
+    const PEER_PREFIX = 'noveltalk-v1-';
+
+    const EMOJI_PRESETS = ['🦊', '🐱', '🐺', '🦉', '🐉', '🧙', '⚔️', '🌙', '🌹', '🔮', '👑', '🎭'];
+    const COLOR_PRESETS = ['#6366f1', '#8b5cf6', '#ec4899', '#f43f5e', '#f59e0b', '#10b981', '#06b6d4', '#3b82f6'];
+
+    // ==========================================
+    // 2. Application State
+    // ==========================================
+    let peer = null;
+    let isHost = false;
+    let hostConn = null;          // Guest's connection to Host
+    let guestConns = new Map();   // Host's map: peerId -> { conn, nickname }
+
+    let ownerNickname = localStorage.getItem(STORAGE_KEYS.NICKNAME) || '플레이어';
+    let roomCode = '';
+    let roomState = {
+      title: '우리만의 자캐 상황극',
+      lore: '자유로운 세계관 속에서 캐릭터들이 만나 이야기를 만들어갑니다.',
+      sceneBanner: '고요한 시작의 장소',
+      aiPrompt: '제타·크랙 스타일의 몰입감 있는 한국어 소설체. 감각적인 묘사와 흥미로운 돌발 이벤트를 자연스럽게 이끌어줌.',
+      participants: [] // [{ id, nickname, isHost }]
+    };
+
+    let myChars = [];
+    let messages = [];
+    let activeSpeaker = { type: 'narration', charId: null };
+
+    // Modal temp state
+    let modalAvatarType = 'emoji';
+    let modalAvatarValue = '🦊';
+    let modalColor = '#6366f1';
+
+    // ==========================================
+    // 3. Utility Functions
+    // ==========================================
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const bg = type === 'error' ? 'bg-rose-600/95 border-rose-500'
+               : type === 'success' ? 'bg-emerald-600/95 border-emerald-500'
+               : 'bg-surface-800/95 border-slate-700';
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl border text-white text-xs font-medium shadow-xl backdrop-blur-md transition-all duration-300 ${bg}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.classList.add('opacity-0', '-translate-y-2');
+        setTimeout(() => el.remove(), 300);
+      }, 2800);
+    }
+
+    function generateRoomCode() {
+      const num = Math.floor(100000 + Math.random() * 900000);
+      return `RP-${num}`;
+    }
+
+    function normalizeRoomCode(input) {
+      const cleaned = input.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+      if (/^\d{6}$/.test(cleaned)) return `RP-${cleaned}`;
+      return cleaned;
+    }
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    // Zeta/Crack style novel formatting: *action* -> italic indigo, "dialogue" -> bold white
+    function formatRpText(rawText) {
+      let safe = escapeHtml(rawText);
+      safe = safe.replace(/\*([^*]+)\*/g, '<span class="italic text-indigo-300/90">$1</span>');
+      safe = safe.replace(/&quot;([^&]+?)&quot;/g, '<span class="text-white font-medium">"$1"</span>');
+      return safe.replace(/\n/g, '<br>');
+    }
+
+    function formatTime(ts) {
+      if (!ts) return '';
+      return new Date(ts).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function copyToClipboard(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(`방 코드 [${text}]가 복사되었습니다!`, 'success');
+      } catch (e) {
+        showToast('복사에 실패했습니다. 코드를 직접 복사해주세요.', 'error');
+      }
+      document.body.removeChild(ta);
+    }
+
+    function resizeImageToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            const size = 128;
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            const minDim = Math.min(img.width, img.height);
+            const sx = (img.width - minDim) / 2;
+            const sy = (img.height - minDim) / 2;
+            ctx.drawImage(img, sx, sy, minDim, minDim, 0, 0, size, size);
+            resolve(canvas.toDataURL('image/jpeg', 0.8));
+          };
+          img.onerror = reject;
+          img.src = e.target.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function renderAvatarHtml(type, value, color, sizeClass = 'w-10 h-10 text-lg') {
+      if (type === 'image' && value) {
+        return `<img src="${value}" alt="avatar" class="${sizeClass} rounded-xl object-cover border border-white/10 shrink-0" />`;
+      }
+      const bg = color || '#6366f1';
+      return `<div class="${sizeClass} rounded-xl flex items-center justify-center shrink-0 border border-white/10" style="background-color: ${bg}25; border-color: ${bg}60;">${escapeHtml(value || '🦊')}</div>`;
+    }
+
+    // ==========================================
+    // 4. LocalStorage Character Persistence
+    // ==========================================
+    function loadLocalData() {
+      document.getElementById('owner-nickname').value = ownerNickname;
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.CHARS) || '[]');
+        if (Array.isArray(saved) && saved.length > 0) {
+          myChars = saved;
+        } else {
+          // Default starter OC
+          myChars = [{
+            id: 'char-' + Date.now(),
+            name: '아린',
+            title: '견습 마법사',
+            color: '#6366f1',
+            avatarType: 'emoji',
+            avatarValue: '🦊',
+            bio: '호기심이 많고 새로운 이야기를 찾아 떠나는 인물. 왼쪽 사이드바에서 언제든 이름과 설정을 수정할 수 있습니다.'
+          }];
+          saveCharsToStorage();
+        }
+      } catch (e) {
+        myChars = [];
+      }
+      if (myChars.length > 0) {
+        activeSpeaker = { type: 'character', charId: myChars[0].id };
+      }
+    }
+
+    function saveCharsToStorage() {
+      localStorage.setItem(STORAGE_KEYS.CHARS, JSON.stringify(myChars));
+    }
+
+    // ==========================================
+    // 5. PeerJS P2P Networking (Star Topology)
+    // ==========================================
+    function updateParticipantsList() {
+      if (!isHost) return;
+      const list = [{ id: peer.id, nickname: ownerNickname, isHost: true }];
+      guestConns.forEach((info, pid) => {
+        list.push({ id: pid, nickname: info.nickname || '참가자', isHost: false });
+      });
+      roomState.participants = list;
+      broadcastPacket({ type: 'room_update', roomState });
+      renderRoomHeader();
+    }
+
+    function broadcastPacket(packet, excludePeerId = null) {
+      if (!isHost) return;
+      guestConns.forEach((info, pid) => {
+        if (pid !== excludePeerId && info.conn && info.conn.open) {
+          try {
+            info.conn.send(packet);
+          } catch (e) {
+            console.error('Broadcast error to', pid, e);
+          }
+        }
+      });
+    }
+
+    function pushLocalMessage(msg) {
+      messages.push(msg);
+      renderMessages();
+    }
+
+    // HOST: Create Room
+    document.getElementById('btn-create-room').addEventListener('click', () => {
+      ownerNickname = document.getElementById('owner-nickname').value.trim() || '플레이어';
+      localStorage.setItem(STORAGE_KEYS.NICKNAME, ownerNickname);
+
+      roomCode = generateRoomCode();
+      roomState = {
+        title: document.getElementById('create-room-title').value.trim() || '우리만의 자캐 상황극',
+        lore: document.getElementById('create-room-lore').value.trim() || '자유로운 세계관 속에서 캐릭터들이 만나 이야기를 만들어갑니다.',
+        sceneBanner: '고요한 시작의 장소',
+        aiPrompt: document.getElementById('create-room-ai').value.trim() || '제타·크랙 스타일의 몰입감 있는 한국어 소설체.',
+        participants: []
+      };
+
+      const btn = document.getElementById('btn-create-room');
+      btn.disabled = true;
+      btn.textContent = 'P2P 방 여는 중...';
+
+      isHost = true;
+      messages = [];
+      guestConns.clear();
+
+      try {
+        peer = new Peer(PEER_PREFIX + roomCode);
+      } catch (e) {
+        showToast('PeerJS 초기화에 실패했습니다.', 'error');
+        btn.disabled = false;
+        btn.textContent = '방 만들고 코드 발급받기';
+        return;
+      }
+
+      peer.on('open', (id) => {
+        btn.disabled = false;
+        btn.textContent = '방 만들고 코드 발급받기';
+        enterRoomUI();
+        updateParticipantsList();
+        showToast(`방 [${roomCode}]이 열렸습니다! 코드를 복사해 친구에게 보내세요.`, 'success');
+      });
+
+      peer.on('connection', (conn) => {
+        conn.on('open', () => {
+          guestConns.set(conn.peer, { conn, nickname: '참가자' });
+        });
+
+        conn.on('data', (data) => {
+          if (!data || !data.type) return;
+
+          if (data.type === 'join_hello') {
+            const nick = data.nickname || '참가자';
+            guestConns.set(conn.peer, { conn, nickname: nick });
+            // Send full state sync to newly joined guest
+            conn.send({
+              type: 'sync_state',
+              roomState,
+              messages
+            });
+            updateParticipantsList();
+            const sysMsg = {
+              id: 'sys-' + Date.now(),
+              mode: 'system',
+              content: `${nick}님이 방에 입장했습니다.`,
+              createdAt: Date.now()
+            };
+            pushLocalMessage(sysMsg);
+            broadcastPacket({ type: 'chat_message', message: sysMsg });
+          } else if (data.type === 'chat_message' && data.message) {
+            pushLocalMessage(data.message);
+            broadcastPacket({ type: 'chat_message', message: data.message }, conn.peer);
+          }
+        });
+
+        conn.on('close', () => {
+          const info = guestConns.get(conn.peer);
+          const nick = info ? info.nickname : '참가자';
+          guestConns.delete(conn.peer);
+          updateParticipantsList();
+          const sysMsg = {
+            id: 'sys-' + Date.now(),
+            mode: 'system',
+            content: `${nick}님이 퇴장했습니다.`,
+            createdAt: Date.now()
+          };
+          pushLocalMessage(sysMsg);
+          broadcastPacket({ type: 'chat_message', message: sysMsg });
+        });
+      });
+
+      peer.on('error', (err) => {
+        console.error('Peer host error:', err);
+        showToast(`연결 오류: ${err.type}`, 'error');
+        btn.disabled = false;
+        btn.textContent = '방 만들고 코드 발급받기';
+      });
+    });
+
+    // GUEST: Join Room
+    document.getElementById('btn-join-room').addEventListener('click', () => {
+      ownerNickname = document.getElementById('owner-nickname').value.trim() || '플레이어';
+      localStorage.setItem(STORAGE_KEYS.NICKNAME, ownerNickname);
+
+      const rawCode = document.getElementById('join-room-code').value;
+      const targetCode = normalizeRoomCode(rawCode);
+      if (!/^RP-\d{6}$/.test(targetCode)) {
+        showToast('올바른 방 코드(예: RP-482910)를 입력해주세요.', 'error');
+        return;
+      }
+
+      const btn = document.getElementById('btn-join-room');
+      btn.disabled = true;
+      btn.textContent = '방장과 연결 중...';
+
+      isHost = false;
+      roomCode = targetCode;
+      messages = [];
+
+      peer = new Peer();
+
+      peer.on('open', () => {
+        hostConn = peer.connect(PEER_PREFIX + targetCode, { reliable: true });
+
+        const connectTimeout = setTimeout(() => {
+          if (!hostConn || !hostConn.open) {
+            showToast('방을 찾을 수 없거나 방장이 오프라인입니다.', 'error');
+            cleanupPeer();
+            btn.disabled = false;
+            btn.textContent = '코드로 방 입장하기';
+          }
+        }, 8000);
+
+        hostConn.on('open', () => {
+          clearTimeout(connectTimeout);
+          btn.disabled = false;
+          btn.textContent = '코드로 방 입장하기';
+          hostConn.send({ type: 'join_hello', nickname: ownerNickname });
+          enterRoomUI();
+          showToast(`방 [${targetCode}]에 입장했습니다!`, 'success');
+        });
+
+        hostConn.on('data', (data) => {
+          if (!data || !data.type) return;
+          if (data.type === 'sync_state') {
+            roomState = data.roomState || roomState;
+            messages = data.messages || [];
+            renderRoomHeader();
+            renderMessages();
+          } else if (data.type === 'room_update') {
+            roomState = data.roomState || roomState;
+            renderRoomHeader();
+          } else if (data.type === 'chat_message' && data.message) {
+            pushLocalMessage(data.message);
+          }
+        });
+
+        hostConn.on('close', () => {
+          showToast('방장과의 연결이 끊어졌습니다.', 'error');
+          document.getElementById('status-text').textContent = '연결 끊김';
+          document.getElementById('status-badge').className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-500/15 border border-rose-500/30 text-rose-300 shrink-0';
+        });
+      });
+
+      peer.on('error', (err) => {
+        console.error('Peer guest error:', err);
+        showToast('방에 연결할 수 없습니다. 방 코드를 확인해주세요.', 'error');
+        cleanupPeer();
+        btn.disabled = false;
+        btn.textContent = '코드로 방 입장하기';
+      });
+    });
+
+    function cleanupPeer() {
+      if (hostConn) { try { hostConn.close(); } catch(e){} hostConn = null; }
+      guestConns.forEach(info => { try { info.conn.close(); } catch(e){} });
+      guestConns.clear();
+      if (peer) { try { peer.destroy(); } catch(e){} peer = null; }
+    }
+
+    function enterRoomUI() {
+      document.getElementById('lobby-view').classList.add('hidden');
+      document.getElementById('room-view').classList.remove('hidden');
+      renderRoomHeader();
+      renderSidebarsAndSpeakerBar();
+      renderMessages();
+    }
+
+    function leaveRoom() {
+      cleanupPeer();
+      document.getElementById('room-view').classList.add('hidden');
+      document.getElementById('lobby-view').classList.remove('hidden');
+      closeMobileSidebar();
+      showToast('방에서 나왔습니다.');
+    }
+
+    document.getElementById('btn-leave-room').addEventListener('click', leaveRoom);
+    document.getElementById('btn-copy-code').addEventListener('click', () => {
+      if (roomCode) copyToClipboard(roomCode);
+    });
+
+    // ==========================================
+    // 6. UI Rendering
+    // ==========================================
+    function renderRoomHeader() {
+      document.getElementById('sidebar-room-title').textContent = roomState.title || '상황극 방';
+      document.getElementById('header-room-title').textContent = roomState.title || '상황극 방';
+      document.getElementById('sidebar-room-code').textContent = roomCode;
+      document.getElementById('sidebar-lore-preview').textContent = roomState.lore || '세계관 설정이 없습니다.';
+      document.getElementById('scene-banner-text').textContent = `📍 ${roomState.sceneBanner || '고요한 시작의 장소'}`;
+
+      const count = Math.max(1, (roomState.participants || []).length);
+      const roleLabel = isHost ? '방장' : '참가자';
+      document.getElementById('status-text').textContent = `${roleLabel} · ${count}명 접속 중`;
+      document.getElementById('sidebar-peer-count').textContent = `${count}명`;
+
+      const pList = document.getElementById('participants-list');
+      const participants = roomState.participants && roomState.participants.length > 0
+        ? roomState.participants
+        : [{ nickname: ownerNickname, isHost }];
+      pList.innerHTML = participants.map(p => `
+        <div class="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-surface-950/60 border border-slate-800/70">
+          <span class="truncate">${escapeHtml(p.nickname)}</span>
+          <span class="text-[10px] px-1.5 py-0.5 rounded ${p.isHost ? 'bg-indigo-500/20 text-indigo-300' : 'bg-surface-800 text-slate-400'}">${p.isHost ? '방장' : '참가자'}</span>
+        </div>
+      `).join('');
+    }
+
+    function renderSidebarsAndSpeakerBar() {
+      const myCharsEl = document.getElementById('my-chars-list');
+      const speakerBarEl = document.getElementById('speaker-bar');
+
+      if (myChars.length === 0) {
+        myCharsEl.innerHTML = `<p class="text-xs text-slate-500 py-2">아직 만든 자캐가 없습니다.</p>`;
+      } else {
+        myCharsEl.innerHTML = myChars.map(c => {
+          const isSelected = activeSpeaker.type === 'character' && activeSpeaker.charId === c.id;
+          return `
+            <div class="group flex items-center gap-2.5 p-2 rounded-xl border transition cursor-pointer ${isSelected ? 'bg-indigo-500/15 border-indigo-500/50' : 'bg-surface-950/60 border-slate-800/80 hover:border-slate-700'}"
+                 onclick="window.selectSpeaker('character', '${c.id}')">
+              ${renderAvatarHtml(c.avatarType, c.avatarValue, c.color, 'w-9 h-9 text-base')}
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5">
+                  <span class="text-xs font-bold text-white truncate">${escapeHtml(c.name)}</span>
+                  ${c.title ? `<span class="text-[10px] px-1.5 py-0.2 rounded bg-surface-800 text-slate-300 truncate">${escapeHtml(c.title)}</span>` : ''}
+                </div>
+                <p class="text-[11px] text-slate-400 truncate">${escapeHtml(c.bio || '설정 없음')}</p>
+              </div>
+              <button onclick="event.stopPropagation(); window.openCharModal('${c.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-surface-800 transition cursor-pointer" title="캐릭터 수정">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+              </button>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // Tupperbox-Style Quick Speaker Bar
+      let pillsHtml = myChars.map(c => {
+        const active = activeSpeaker.type === 'character' && activeSpeaker.charId === c.id;
+        return `
+          <button onclick="window.selectSpeaker('character', '${c.id}')"
+            class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold shrink-0 border transition cursor-pointer ${active ? 'bg-indigo-600/25 border-indigo-400 text-white shadow-sm' : 'bg-surface-800/80 border-slate-700/70 text-slate-300 hover:bg-surface-700'}">
+            ${c.avatarType === 'image' ? `<img src="${c.avatarValue}" class="w-4 h-4 rounded-full object-cover"/>` : `<span>${escapeHtml(c.avatarValue || '🦊')}</span>`}
+            <span>${escapeHtml(c.name)}</span>
+          </button>
+        `;
+      }).join('');
+
+      const isNarration = activeSpeaker.type === 'narration';
+      const isOoc = activeSpeaker.type === 'ooc';
+
+      pillsHtml += `
+        <button onclick="window.selectSpeaker('narration', null)"
+          class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold shrink-0 border transition cursor-pointer ${isNarration ? 'bg-amber-500/20 border-amber-400 text-amber-200' : 'bg-surface-800/80 border-slate-700/70 text-slate-400 hover:text-slate-200'}">
+          <span>📖 나레이션</span>
+        </button>
+        <button onclick="window.selectSpeaker('ooc', null)"
+          class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold shrink-0 border transition cursor-pointer ${isOoc ? 'bg-slate-600/40 border-slate-400 text-white' : 'bg-surface-800/80 border-slate-700/70 text-slate-400 hover:text-slate-200'}">
+          <span>💬 오너 사담</span>
+        </button>
+      `;
+
+      speakerBarEl.innerHTML = pillsHtml;
+    }
+
+    window.selectSpeaker = function(type, charId) {
+      activeSpeaker = { type, charId };
+      renderSidebarsAndSpeakerBar();
+      document.getElementById('chat-input').focus();
+    };
+
+    function renderMessages() {
+      const container = document.getElementById('messages-container');
+      const wasAtBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 120;
+
+      if (messages.length === 0) {
+        container.innerHTML = `
+          <div class="max-w-md mx-auto text-center py-12 space-y-3">
+            <div class="w-12 h-12 mx-auto rounded-2xl bg-surface-900 border border-slate-800 flex items-center justify-center text-2xl">✒️</div>
+            <h3 class="text-sm font-semibold text-slate-200">이야기의 첫 문장을 열어보세요</h3>
+            <p class="text-xs text-slate-400 leading-relaxed">
+              좌측 상단의 방 코드(<span class="font-mono text-indigo-300">${escapeHtml(roomCode)}</span>)를 친구에게 공유하고,<br/>
+              아래에서 내 자캐를 골라 첫 대사를 보내보세요!
+            </p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = messages.map((m, idx) => {
+        const time = formatTime(m.createdAt);
+
+        if (m.mode === 'system') {
+          return `
+            <div class="flex justify-center">
+              <span class="px-3 py-1 rounded-full bg-surface-900 border border-slate-800 text-[11px] text-slate-400">
+                ${escapeHtml(m.content)} · ${time}
+              </span>
+            </div>
+          `;
+        }
+
+        if (m.mode === 'dice') {
+          return `
+            <div class="flex justify-center">
+              <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs font-medium">
+                <span>🎲</span>
+                <span>${escapeHtml(m.content)}</span>
+                <span class="text-[10px] text-amber-400/60">${time}</span>
+              </div>
+            </div>
+          `;
+        }
+
+        if (m.mode === 'ooc') {
+          return `
+            <div class="flex items-baseline gap-2 px-3 py-1.5 rounded-xl bg-surface-900/60 border border-slate-800/60 max-w-2xl">
+              <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 font-semibold shrink-0">OOC</span>
+              <span class="text-xs font-semibold text-slate-300 shrink-0">${escapeHtml(m.senderName || '오너')}:</span>
+              <span class="text-xs text-slate-400 break-words flex-1">${escapeHtml(m.content)}</span>
+              <span class="text-[10px] text-slate-600 shrink-0">${time}</span>
+            </div>
+          `;
+        }
+
+        if (m.mode === 'narration') {
+          return `
+            <div class="max-w-3xl mx-auto bg-surface-900/80 border-l-2 border-amber-400/70 rounded-r-2xl px-5 py-3.5 shadow-sm">
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="text-[11px] font-semibold text-amber-300/90">📖 나레이션 (${escapeHtml(m.senderName || '오너')})</span>
+                <span class="text-[10px] text-slate-500">${time}</span>
+              </div>
+              <div class="text-sm text-slate-200 font-serif leading-relaxed">${formatRpText(m.content)}</div>
+            </div>
+          `;
+        }
+
+        if (m.mode === 'ai') {
+          return `
+            <div class="max-w-3xl bg-gradient-to-br from-purple-950/50 via-surface-900 to-indigo-950/40 border border-purple-500/30 rounded-2xl p-4 sm:p-5 shadow-lg">
+              <div class="flex items-center justify-between mb-2">
+                <div class="flex items-center gap-2">
+                  <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-purple-500 to-indigo-500 flex items-center justify-center text-xs shadow">✨</div>
+                  <span class="text-xs font-bold text-purple-200">AI GM</span>
+                  <span class="text-[10px] px-1.5 py-0.5 rounded-md bg-purple-500/20 text-purple-300 font-medium">진행자</span>
+                </div>
+                <span class="text-[10px] text-slate-500">${time}</span>
+              </div>
+              <div class="text-sm text-slate-200 leading-relaxed space-y-2">${formatRpText(m.content)}</div>
+            </div>
+          `;
+        }
+
+        // Character RP Message
+        const accent = m.charColor || '#6366f1';
+        return `
+          <div class="flex items-start gap-3 max-w-3xl group">
+            <button onclick="window.openSheetFromMsg(${idx})" class="mt-0.5 cursor-pointer hover:opacity-90 transition" title="캐릭터 설정 보기">
+              ${renderAvatarHtml(m.charAvatarType, m.charAvatarValue, accent, 'w-11 h-11 text-xl')}
+            </button>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center gap-2 mb-1 flex-wrap">
+                <button onclick="window.openSheetFromMsg(${idx})" class="text-sm font-bold hover:underline cursor-pointer" style="color: ${accent};">
+                  ${escapeHtml(m.charName || '캐릭터')}
+                </button>
+                ${m.charTitle ? `<span class="text-[10px] px-1.5 py-0.5 rounded-md bg-surface-800 text-slate-300 font-medium">${escapeHtml(m.charTitle)}</span>` : ''}
+                <span class="text-[10px] text-slate-500">${time}</span>
+              </div>
+              <div class="bg-surface-900/90 border border-slate-800/90 rounded-2xl rounded-tl-sm px-4 py-3 text-sm text-slate-200 leading-relaxed shadow-sm">
+                ${formatRpText(m.content)}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      if (wasAtBottom || messages.length <= 3) {
+        container.scrollTop = container.scrollHeight;
+      }
+    }
+
+    // ==========================================
+    // 7. Sending Messages, Quick Format & Dice
+    // ==========================================
+    function dispatchMessage(msg) {
+      if (isHost) {
+        pushLocalMessage(msg);
+        broadcastPacket({ type: 'chat_message', message: msg });
+      } else {
+        if (!hostConn || !hostConn.open) {
+          showToast('방장과 연결되어 있지 않습니다.', 'error');
+          return false;
+        }
+        pushLocalMessage(msg);
+        hostConn.send({ type: 'chat_message', message: msg });
+      }
+      return true;
+    }
+
+    function sendMessage() {
+      const input = document.getElementById('chat-input');
+      const content = input.value.trim();
+      if (!content) return;
+
+      const msg = {
+        id: 'msg-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+        senderName: ownerNickname,
+        mode: activeSpeaker.type,
+        content,
+        createdAt: Date.now()
+      };
+
+      if (activeSpeaker.type === 'character') {
+        const char = myChars.find(c => c.id === activeSpeaker.charId);
+        if (char) {
+          msg.charName = char.name;
+          msg.charTitle = char.title || '';
+          msg.charBio = char.bio || '';
+          msg.charColor = char.color || '#6366f1';
+          msg.charAvatarType = char.avatarType || 'emoji';
+          msg.charAvatarValue = char.avatarValue || '🦊';
+        } else {
+          msg.mode = 'narration';
+        }
+      }
+
+      if (dispatchMessage(msg)) {
+        input.value = '';
+      }
+    }
+
+    document.getElementById('btn-send-msg').addEventListener('click', sendMessage);
+    document.getElementById('chat-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendMessage();
+      }
+    });
+
+    document.querySelectorAll('.quick-fmt-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const input = document.getElementById('chat-input');
+        const snippet = btn.getAttribute('data-insert');
+        const start = input.selectionStart;
+        const end = input.selectionEnd;
+        const val = input.value;
+        input.value = val.slice(0, start) + snippet + val.slice(end);
+        input.focus();
+        if (snippet.startsWith('*') || snippet.startsWith('"')) {
+          input.setSelectionRange(start + 1, start + snippet.length - 1);
+        } else {
+          input.setSelectionRange(start + snippet.length, start + snippet.length);
+        }
+      });
+    });
+
+    document.querySelectorAll('.dice-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const sides = parseInt(btn.getAttribute('data-dice'), 10);
+        const result = Math.floor(Math.random() * sides) + 1;
+        let roller = ownerNickname;
+        if (activeSpeaker.type === 'character') {
+          const c = myChars.find(x => x.id === activeSpeaker.charId);
+          if (c) roller = c.name;
+        }
+        dispatchMessage({
+          id: 'dice-' + Date.now(),
+          senderName: ownerNickname,
+          mode: 'dice',
+          content: `${roller}님이 1d${sides} 주사위를 굴려 [ ${result} ] 이(가) 나왔습니다!`,
+          createdAt: Date.now()
+        });
+      });
+    });
+
+    // ==========================================
+    // 8. Optional AI GM (Direct Gemini API Call)
+    // ==========================================
+    document.getElementById('btn-call-ai').addEventListener('click', async () => {
+      const apiKey = (localStorage.getItem(STORAGE_KEYS.API_KEY) || '').trim();
+      if (!apiKey) {
+        showToast('AI GM을 사용하려면 설정에서 무료 Gemini API 키를 먼저 입력해주세요.', 'info');
+        openSettingsModal();
+        return;
+      }
+
+      const btn = document.getElementById('btn-call-ai');
+      const icon = document.getElementById('ai-btn-icon');
+      const text = document.getElementById('ai-btn-text');
+
+      btn.disabled = true;
+      icon.textContent = '⏳';
+      text.textContent = 'AI 서술 중...';
+
+      try {
+        const recentMsgs = messages
+          .filter(m => m.mode !== 'ooc' && m.mode !== 'system')
+          .slice(-15)
+          .map(m => {
+            if (m.mode === 'character') return `[${m.charName}]: ${m.content}`;
+            if (m.mode === 'ai') return `[AI GM]: ${m.content}`;
+            if (m.mode === 'narration') return `[나레이션]: ${m.content}`;
+            if (m.mode === 'dice') return `[주사위]: ${m.content}`;
+            return m.content;
+          }).join('\n');
+
+        const systemPrompt = `당신은 한국어 멀티플레이어 자캐 상황극의 진행자(AI GM)입니다.
+[세계관 설정]
+${roomState.lore || '자유 판타지/현대 상황극'}
+
+[현재 장소 및 분위기]
+${roomState.sceneBanner || '미지정'}
+
+[AI 문체 지침]
+${roomState.aiPrompt || '제타·크랙 스타일의 몰입감 있는 한국어 소설체'}
+
+[작성 규칙]
+1. 자연스럽고 몰입감 있는 한국어 소설체로 작성하세요.
+2. 행동과 분위기 묘사는 *기울임꼴*로, NPC 대사는 "큰따옴표"로 구분하세요.
+3. 플레이어 캐릭터들의 대사나 행동을 대신 결정하지 말고, 주변 상황의 변화나 NPC의 반응을 1~2문단(200~350자)으로 간결하게 이어가세요.`;
+
+        const userQuery = recentMsgs
+          ? `최근 대화 흐름:\n${recentMsgs}\n\n위 흐름을 자연스럽게 이어받아 다음 상황 묘사나 NPC 반응을 작성해 주세요.`
+          : `아직 대화가 시작되지 않았습니다. 세계관과 현재 장소에 어울리는 흥미진진한 오프닝 나레이션을 작성해 주세요.`;
+
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: userQuery }] }],
+            systemInstruction: { parts: [{ text: systemPrompt }] }
+          })
+        });
+
+        if (!res.ok) {
+          throw new Error(`API 오류 (HTTP ${res.status})`);
+        }
+
+        const data = await res.json();
+        const generated = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!generated) throw new Error('AI 응답이 비어있습니다.');
+
+        dispatchMessage({
+          id: 'ai-' + Date.now(),
+          senderName: 'AI',
+          mode: 'ai',
+          content: generated.trim(),
+          createdAt: Date.now()
+        });
+      } catch (err) {
+        console.error('AI GM Error:', err);
+        showToast('AI 호출에 실패했습니다. API 키가 올바른지 확인해주세요.', 'error');
+      } finally {
+        btn.disabled = false;
+        icon.textContent = '✨';
+        text.textContent = 'AI GM 부르기';
+      }
+    });
+
+    // ==========================================
+    // 9. Character Modal & Sheet Viewer
+    // ==========================================
+    function initPickers() {
+      const emojiPicker = document.getElementById('emoji-picker');
+      emojiPicker.innerHTML = EMOJI_PRESETS.map(em => `
+        <button type="button" data-emoji="${em}" class="emoji-opt w-7 h-7 rounded-lg bg-surface-800 hover:bg-surface-700 text-sm flex items-center justify-center transition cursor-pointer">${em}</button>
+      `).join('');
+      emojiPicker.querySelectorAll('.emoji-opt').forEach(btn => {
+        btn.addEventListener('click', () => {
+          modalAvatarType = 'emoji';
+          modalAvatarValue = btn.getAttribute('data-emoji');
+          updateAvatarPreview();
+        });
+      });
+
+      const colorPicker = document.getElementById('color-picker');
+      colorPicker.innerHTML = COLOR_PRESETS.map(col => `
+        <button type="button" data-color="${col}" class="color-opt w-7 h-7 rounded-full border-2 border-transparent hover:scale-110 transition cursor-pointer" style="background-color: ${col};"></button>
+      `).join('');
+      colorPicker.querySelectorAll('.color-opt').forEach(btn => {
+        btn.addEventListener('click', () => {
+          modalColor = btn.getAttribute('data-color');
+          updateColorPickerUI();
+          updateAvatarPreview();
+        });
+      });
+    }
+
+    function updateColorPickerUI() {
+      document.querySelectorAll('.color-opt').forEach(btn => {
+        const active = btn.getAttribute('data-color') === modalColor;
+        btn.classList.toggle('border-white', active);
+        btn.classList.toggle('scale-110', active);
+      });
+    }
+
+    function updateAvatarPreview() {
+      const preview = document.getElementById('char-avatar-preview');
+      preview.style.borderColor = modalColor;
+      preview.style.backgroundColor = `${modalColor}25`;
+      if (modalAvatarType === 'image' && modalAvatarValue) {
+        preview.innerHTML = `<img src="${modalAvatarValue}" class="w-full h-full object-cover" />`;
+      } else {
+        preview.textContent = modalAvatarValue || '🦊';
+      }
+    }
+
+    document.getElementById('char-avatar-file').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        modalAvatarValue = await resizeImageToBase64(file);
+        modalAvatarType = 'image';
+        updateAvatarPreview();
+        showToast('프로필 이미지가 적용되었습니다.', 'success');
+      } catch (err) {
+        showToast('이미지 처리에 실패했습니다.', 'error');
+      }
+      e.target.value = '';
+    });
+
+    document.getElementById('btn-reset-avatar-emoji').addEventListener('click', () => {
+      modalAvatarType = 'emoji';
+      modalAvatarValue = '🦊';
+      updateAvatarPreview();
+    });
+
+    window.openCharModal = function(charId = null) {
+      const modal = document.getElementById('char-modal');
+      const deleteBtn = document.getElementById('btn-delete-char');
+      document.getElementById('char-edit-id').value = charId || '';
+
+      if (charId) {
+        const c = myChars.find(x => x.id === charId);
+        if (!c) return;
+        document.getElementById('char-modal-title').textContent = '자캐 수정하기';
+        document.getElementById('char-name').value = c.name || '';
+        document.getElementById('char-title').value = c.title || '';
+        document.getElementById('char-bio').value = c.bio || '';
+        modalAvatarType = c.avatarType || 'emoji';
+        modalAvatarValue = c.avatarValue || '🦊';
+        modalColor = c.color || '#6366f1';
+        deleteBtn.classList.remove('hidden');
+      } else {
+        document.getElementById('char-modal-title').textContent = '새 자캐 만들기';
+        document.getElementById('char-name').value = '';
+        document.getElementById('char-title').value = '';
+        document.getElementById('char-bio').value = '';
+        modalAvatarType = 'emoji';
+        modalAvatarValue = EMOJI_PRESETS[Math.floor(Math.random() * EMOJI_PRESETS.length)];
+        modalColor = COLOR_PRESETS[Math.floor(Math.random() * COLOR_PRESETS.length)];
+        deleteBtn.classList.add('hidden');
+      }
+
+      updateColorPickerUI();
+      updateAvatarPreview();
+      modal.classList.remove('hidden');
+    };
+
+    function closeCharModal() {
+      document.getElementById('char-modal').classList.add('hidden');
+    }
+
+    document.getElementById('btn-new-char').addEventListener('click', () => window.openCharModal(null));
+    document.getElementById('btn-close-char-modal').addEventListener('click', closeCharModal);
+    document.getElementById('btn-cancel-char').addEventListener('click', closeCharModal);
+
+    document.getElementById('btn-save-char').addEventListener('click', () => {
+      const editId = document.getElementById('char-edit-id').value;
+      const name = document.getElementById('char-name').value.trim();
+      if (!name) {
+        showToast('캐릭터 이름을 입력해주세요.', 'error');
+        return;
+      }
+
+      const charData = {
+        id: editId || ('char-' + Date.now()),
+        name,
+        title: document.getElementById('char-title').value.trim(),
+        bio: document.getElementById('char-bio').value.trim(),
+        color: modalColor,
+        avatarType: modalAvatarType,
+        avatarValue: modalAvatarValue
+      };
+
+      if (editId) {
+        const idx = myChars.findIndex(c => c.id === editId);
+        if (idx !== -1) myChars[idx] = charData;
+        showToast(`[${name}] 설정이 수정되었습니다.`, 'success');
+      } else {
+        myChars.push(charData);
+        activeSpeaker = { type: 'character', charId: charData.id };
+        showToast(`새 자캐 [${name}]이(가) 추가되었습니다!`, 'success');
+      }
+
+      saveCharsToStorage();
+      renderSidebarsAndSpeakerBar();
+      closeCharModal();
+    });
+
+    document.getElementById('btn-delete-char').addEventListener('click', () => {
+      const editId = document.getElementById('char-edit-id').value;
+      if (!editId) return;
+      myChars = myChars.filter(c => c.id !== editId);
+      if (activeSpeaker.charId === editId) {
+        activeSpeaker = myChars.length > 0
+          ? { type: 'character', charId: myChars[0].id }
+          : { type: 'narration', charId: null };
+      }
+      saveCharsToStorage();
+      renderSidebarsAndSpeakerBar();
+      closeCharModal();
+      showToast('캐릭터가 삭제되었습니다.');
+    });
+
+    window.openSheetFromMsg = function(msgIdx) {
+      const m = messages[msgIdx];
+      if (!m) return;
+      const accent = m.charColor || '#6366f1';
+      document.getElementById('sheet-header-bg').style.background = `linear-gradient(135deg, ${accent}, #1f2332)`;
+      const avatarEl = document.getElementById('sheet-avatar');
+      if (m.charAvatarType === 'image' && m.charAvatarValue) {
+        avatarEl.innerHTML = `<img src="${m.charAvatarValue}" class="w-full h-full object-cover" />`;
+      } else {
+        avatarEl.textContent = m.charAvatarValue || '🦊';
+      }
+      document.getElementById('sheet-name').textContent = m.charName || '캐릭터';
+      const titleEl = document.getElementById('sheet-title');
+      if (m.charTitle) {
+        titleEl.textContent = m.charTitle;
+        titleEl.classList.remove('hidden');
+      } else {
+        titleEl.classList.add('hidden');
+      }
+      document.getElementById('sheet-owner').textContent = m.senderName || '오너';
+      document.getElementById('sheet-bio').textContent = m.charBio || '등록된 상세 설정이 없습니다.';
+      document.getElementById('sheet-modal').classList.remove('hidden');
+    };
+
+    document.getElementById('btn-close-sheet').addEventListener('click', () => {
+      document.getElementById('sheet-modal').classList.add('hidden');
+    });
+
+    // ==========================================
+    // 10. Settings Modal & Export Log
+    // ==========================================
+    function openSettingsModal() {
+      document.getElementById('edit-gemini-key').value = localStorage.getItem(STORAGE_KEYS.API_KEY) || '';
+      document.getElementById('edit-room-title').value = roomState.title || '';
+      document.getElementById('edit-room-scene').value = roomState.sceneBanner || '';
+      document.getElementById('edit-room-lore').value = roomState.lore || '';
+      document.getElementById('edit-room-ai-prompt').value = roomState.aiPrompt || '';
+
+      const fields = ['edit-room-title', 'edit-room-scene', 'edit-room-lore', 'edit-room-ai-prompt'];
+      fields.forEach(id => {
+        document.getElementById(id).disabled = !isHost;
+      });
+      document.getElementById('host-only-badge').textContent = isHost ? '수정 시 모두에게 동기화됨' : '방장만 수정 가능 (읽기 전용)';
+      document.getElementById('settings-modal').classList.remove('hidden');
+    }
+
+    function closeSettingsModal() {
+      document.getElementById('settings-modal').classList.add('hidden');
+    }
+
+    document.getElementById('btn-open-room-settings').addEventListener('click', openSettingsModal);
+    document.getElementById('btn-open-api-modal').addEventListener('click', openSettingsModal);
+    document.getElementById('btn-edit-scene').addEventListener('click', openSettingsModal);
+    document.getElementById('btn-close-settings').addEventListener('click', closeSettingsModal);
+    document.getElementById('btn-cancel-settings').addEventListener('click', closeSettingsModal);
+
+    document.getElementById('btn-save-settings').addEventListener('click', () => {
+      const key = document.getElementById('edit-gemini-key').value.trim();
+      localStorage.setItem(STORAGE_KEYS.API_KEY, key);
+
+      if (isHost) {
+        roomState.title = document.getElementById('edit-room-title').value.trim() || '상황극 방';
+        roomState.sceneBanner = document.getElementById('edit-room-scene').value.trim() || '고요한 시작의 장소';
+        roomState.lore = document.getElementById('edit-room-lore').value.trim();
+        roomState.aiPrompt = document.getElementById('edit-room-ai-prompt').value.trim();
+        renderRoomHeader();
+        broadcastPacket({ type: 'room_update', roomState });
+      }
+      showToast('설정이 저장되었습니다.', 'success');
+      closeSettingsModal();
+    });
+
+    document.getElementById('btn-export-log').addEventListener('click', () => {
+      if (messages.length === 0) {
+        showToast('저장할 대화 로그가 없습니다.');
+        return;
+      }
+      const header = `=== ${roomState.title || '상황극 로그'} (방 코드: ${roomCode}) ===\n세계관: ${roomState.lore || '-'}\n\n`;
+      const body = messages.map(m => {
+        const t = formatTime(m.createdAt);
+        if (m.mode === 'character') return `[${t}] ${m.charName}: ${m.content}`;
+        if (m.mode === 'ai') return `[${t}] ✨ AI GM:\n${m.content}`;
+        if (m.mode === 'narration') return `[${t}] [나레이션] ${m.content}`;
+        if (m.mode === 'dice') return `[${t}] 🎲 ${m.content}`;
+        if (m.mode === 'system') return `[${t}] --- ${m.content} ---`;
+        return `[${t}] (OOC) ${m.senderName}: ${m.content}`;
+      }).join('\n\n');
+
+      const blob = new Blob([header + body], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `상황극로그_${roomCode}.txt`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('대화 로그가 .txt 파일로 저장되었습니다.', 'success');
+    });
+
+    // ==========================================
+    // 11. Mobile Sidebar & Initialization
+    // ==========================================
+    const sidebar = document.getElementById('sidebar');
+    const backdrop = document.getElementById('sidebar-backdrop');
+
+    function openMobileSidebar() {
+      sidebar.classList.remove('-translate-x-full');
+      backdrop.classList.remove('hidden');
+    }
+    function closeMobileSidebar() {
+      sidebar.classList.add('-translate-x-full');
+      backdrop.classList.add('hidden');
+    }
+
+    document.getElementById('btn-open-sidebar').addEventListener('click', openMobileSidebar);
+    document.getElementById('btn-close-sidebar').addEventListener('click', closeMobileSidebar);
+    backdrop.addEventListener('click', closeMobileSidebar);
+
+    // Boot
+    initPickers();
+    loadLocalData();
+  </script>
+</body>
+</html>
